@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com; style-src 'unsafe-inline' https://accounts.google.com; connect-src https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Synchro CDD</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--ink:#18211e;--mute:#5b6964;--line:#d7dedb;--acc:#0b6b53;--accink:#fff;--warn:#8a4b00;--warnbg:#fff3df;--err:#a32018;--errbg:#fdecea}
+@media(prefers-color-scheme:dark){:root{--bg:#111715;--card:#1a2220;--ink:#e6edea;--mute:#9aaaa4;--line:#303c38;--acc:#4cc3a0;--accink:#06231b;--warn:#f3bd72;--warnbg:#33260f;--err:#ff9d94;--errbg:#3a1a17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}
+p{margin:0 0 12px}.mute{color:var(--mute);font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-top:16px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid var(--mute);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;padding:9px 16px;border-radius:6px;border:1px solid var(--mute);background:transparent;color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--accink);font-weight:600}
+#go{width:100%;font-size:20px;padding:18px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+progress{width:100%;height:12px;margin-top:14px;accent-color:var(--acc)}
+.warn,.err{padding:12px;border-radius:6px;margin-top:14px}
+.warn{background:var(--warnbg);color:var(--warn)}.err{background:var(--errbg);color:var(--err)}
+ul.files{list-style:none;padding:0;margin:8px 0 0;max-height:340px;overflow:auto}
+ul.files li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere;font-size:14px}
+select{font:inherit;padding:6px;border-radius:6px;background:var(--bg);color:var(--ink);border:1px solid var(--mute);max-width:100%}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Synchro CDD</h1>
+<p class="mute" id="who"></p>
+
+<section id="setup" hidden>
+<h2>Réglages de ce PC</h2>
+<label for="fClient">ID client Google</label>
+<input type="text" id="fClient" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com">
+<label for="fDev">Nom de ce PC</label>
+<input type="text" id="fDev" maxlength="20" placeholder="Perso ou Boulot">
+<label for="fPass">Phrase secrète</label>
+<input type="password" id="fPass" autocomplete="new-password">
+<label for="fPass2">La même, une deuxième fois</label>
+<input type="password" id="fPass2" autocomplete="new-password">
+<p class="mute" style="margin-top:8px">12 caractères minimum, identique sur les deux PC. Note-la dans un endroit sûr : sans elle, la copie sur Google Drive est illisible. Elle n'est pas enregistrée, ce PC garde seulement la clé qui en découle.</p>
+<label>Dossier CDD</label>
+<button id="pick" type="button">Choisir le dossier…</button> <span id="folder" class="mute"></span>
+<div class="err" id="setupErr" role="alert" hidden></div>
+<div class="row"><button class="main" id="save" type="button">Enregistrer</button><button id="cancelSetup" type="button" hidden>Annuler</button></div>
+</section>
+
+<section id="home" hidden>
+<button class="main" id="go" type="button">Synchroniser</button>
+<progress id="bar" max="1" value="0" hidden></progress>
+<p id="status" role="status" style="margin:12px 0 0"></p>
+<div class="err" id="error" role="alert" hidden></div>
+<div class="warn" id="reauth" hidden>La connexion Google a expiré (normal au bout d'une heure).<div class="row"><button class="main" id="reauthBtn" type="button">Reconnecter et continuer</button></div></div>
+</section>
+
+<section id="plan" hidden>
+<h2>À vérifier avant de lancer</h2>
+<div id="planSum"></div>
+<div id="qs" hidden>
+<p id="qTitle" style="margin-top:12px"></p>
+<div class="row" style="margin-top:0"><button type="button" id="allKeep">Tout garder</button><button type="button" id="allDel">Tout supprimer</button></div>
+<ul class="files" id="qList"></ul>
+</div>
+<div class="row"><button class="main" id="apply" type="button">Lancer</button><button id="cancel" type="button">Annuler</button></div>
+</section>
+
+<section id="report" hidden><h2>Résultat</h2><div id="repBody"></div></section>
+
+<section id="tools" hidden>
+<details id="arch"><summary>Anciennes versions</summary>
+<p class="mute" style="margin-top:8px">Tout ce qui a été remplacé ou supprimé. Lance une synchro pour charger la liste.</p>
+<input type="text" id="archQ" placeholder="Chercher un fichier" aria-label="Chercher un fichier">
+<ul class="files" id="archList"></ul>
+<div class="row"><button type="button" id="purge">Effacer les versions de plus de 6 mois</button></div>
+</details>
+<details><summary>Réglages</summary>
+<p class="mute" style="margin-top:8px" id="info"></p>
+<div class="row"><button type="button" id="link">Copier le lien pour l'autre PC</button><button type="button" id="edit">Modifier les réglages</button></div>
+</details>
+</section>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const CH=8*1024*1024, API='https://www.googleapis.com/drive/v3', UP='https://www.googleapis.com/upload/drive/v3';
+const ITER=600000, FOLDER='CDD-Sync (ne pas toucher)', INDEX='index.cdd', LOCK_MS=10*60e3;
+const enc=new TextEncoder(), dec=new TextDecoder();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const key=p=>p.normalize('NFC').toLowerCase();
+const fmt=n=>n<1024?n+' o':n<1048576?(n/1024).toFixed(0)+' Ko':n<1073741824?(n/1048576).toFixed(1)+' Mo':(n/1073741824).toFixed(2)+' Go';
+const pl=(n,s,p)=>n+' '+(n>1?(p||s+'s'):s);
+const ignored=n=>/^~\$/.test(n)||/\.crswap$/i.test(n)||/^~.*\.tmp$/i.test(n)||/^(thumbs\.db|desktop\.ini|\.ds_store)$/i.test(n);
+class Stop extends Error{}           // arrête toute la synchro
+class Skip extends Error{}           // ce fichier seulement
+
+/* ---------- petite base locale ---------- */
+const db=new Promise((ok,ko)=>{const r=indexedDB.open('synchro-cdd',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+async function kv(mode,f){const d=await db;return new Promise((ok,ko)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>ko(t.error)})}
+const get=k=>kv('readonly',s=>s.get(k)), set=(k,v)=>kv('readwrite',s=>s.put(v,k));
+
+/* ---------- chiffrement ---------- */
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const b64=b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function deriveBase(pass){return crypto.subtle.importKey('raw',enc.encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey'])}
+const derive=(base,salt,iterations)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+function aad(bid,i,last){const a=new Uint8Array(21);a.set(bid);new DataView(a.buffer).setUint32(16,i);a[20]=last?1:0;return a}
+async function finalHash(ds,size){const b=new Uint8Array(ds.length*32+8);ds.forEach((d,i)=>b.set(new Uint8Array(d),i*32));new DataView(b.buffer).setFloat64(ds.length*32,size);return hex(await crypto.subtle.digest('SHA-256',b))}
+async function hashFile(f){const ds=[];for(let o=0;o===0||o<f.size;o+=CH)ds.push(await crypto.subtle.digest('SHA-256',await f.slice(o,o+CH).arrayBuffer()));return finalHash(ds,f.size)}
+async function encryptFile(f,want){
+  const bid=rnd(16),parts=[enc.encode('CDS1'),bid],ds=[];
+  for(let o=0,i=0;o===0||o<f.size;o+=CH,i++){
+    const p=await f.slice(o,o+CH).arrayBuffer(),iv=rnd(12);
+    ds.push(await crypto.subtle.digest('SHA-256',p));
+    parts.push(new Blob([iv,await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(bid,i,o+CH>=f.size)},S.key,p)]));
+  }
+  if(await finalHash(ds,f.size)!==want)throw new Skip('modifié pendant la synchro, relance');
+  return new Blob(parts);
+}
+async function decryptBlob(b,out){
+  const h=new Uint8Array(await b.slice(0,20).arrayBuffer());
+  if(dec.decode(h.slice(0,4))!=='CDS1')throw new Skip('copie en ligne abîmée');
+  const bid=h.slice(4);
+  for(let o=20,i=0;o<b.size;i++){
+    const end=Math.min(b.size,o+12+CH+16),iv=await b.slice(o,o+12).arrayBuffer();
+    let p;try{p=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:aad(bid,i,end===b.size)},S.key,await b.slice(o+12,end).arrayBuffer())}
+    catch{throw new Skip('copie en ligne abîmée')}
+    await out(p);o=end;
+  }
+}
+
+/* ---------- Google ---------- */
+let token=null,reauthP=null;
+const loadGis=()=>window.google?.accounts?.oauth2?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=()=>ko(new Stop("Impossible de charger la connexion Google. Vérifie internet, ou change de réseau."));document.head.append(s)});
+function askToken(){return new Promise((ok,ko)=>{
+  google.accounts.oauth2.initTokenClient({client_id:C.client,scope:'https://www.googleapis.com/auth/drive.file',login_hint:C.email||undefined,prompt:'',
+    callback:r=>r.access_token?(token=r.access_token,ok()):ko(new Stop('Connexion Google refusée : '+(r.error_description||r.error||'?'))),
+    error_callback:e=>ko(Object.assign(new Stop(e.type==='popup_failed_to_open'?'Le navigateur a bloqué la fenêtre Google. Clique encore une fois sur Synchroniser.':'La fenêtre Google a été fermée avant la fin.'),{kind:e.type}))
+  }).requestAccessToken()})}
+function reauth(){return reauthP??=new Promise(ok=>{$('reauth').hidden=false;$('reauthBtn').onclick=async()=>{try{await askToken();$('reauth').hidden=true;reauthP=null;ok()}catch(e){showError(e)}}})}
+async function api(url,opt={},as='json'){
+  for(let n=0;;n++){
+    let r;const used=token;
+    try{r=await fetch(url,{...opt,headers:{...opt.headers,Authorization:'Bearer '+used}});
+      if(r.ok)return as==='res'?r:as==='blob'?await r.blob():await r.json()}
+    catch(e){if(n>=5)throw new Stop('Connexion internet perdue. Relance la synchro, elle reprendra où elle en était.');await sleep(1000*2**n);continue}
+    if(r.status===401){if(token===used)await reauth();n=-1;continue}
+    const t=await r.text();
+    if(/storageQuotaExceeded/.test(t))throw new Stop('Ton Google Drive est plein.');
+    if(r.status===404)throw new Skip('introuvable sur Google Drive');
+    if((r.status===429||r.status>=500||/rateLimit/i.test(t))&&n<6){await sleep(1000*2**n+Math.random()*500);continue}
+    let m=t;try{m=JSON.parse(t).error.message}catch{}
+    throw new Stop('Google Drive répond : '+m.slice(0,300));
+  }
+}
+const J={'Content-Type':'application/json; charset=UTF-8'};
+const list=(q,f,pt)=>api(API+'/files?'+new URLSearchParams({q,fields:`nextPageToken,files(${f})`,pageSize:1000,orderBy:'createdTime',...(pt?{pageToken:pt}:{})}));
+async function createFile(meta,blob){
+  if(blob.size<=5e6){
+    const b='cdd'+hex(rnd(12));
+    return api(UP+'/files?uploadType=multipart&fields=id,md5Checksum',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},
+      body:new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/octet-stream\r\n\r\n`,blob,`\r\n--${b}--`])});
+  }
+  const r=await api(UP+'/files?uploadType=resumable&fields=id,md5Checksum',{method:'POST',headers:{...J,'X-Upload-Content-Type':'application/octet-stream'},body:JSON.stringify(meta)},'res');
+  return api(r.headers.get('Location'),{method:'PUT',body:blob});
+}
+
+/* ---------- état ---------- */
+let C=null;       // réglages {client,dev,devId,email}
+let S={};         // synchro en cours
+let root=null,running=false,draft={};
+
+/* ---------- index distant ---------- */
+async function packIndex(){
+  const iv=rnd(12),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('index')},S.key,enc.encode(JSON.stringify(S.idx)));
+  return new Blob([JSON.stringify({v:1,salt:b64(S.salt),iter:S.iter,iv:b64(iv),data:b64(ct)})]);
+}
+async function openRemote(firstEver){
+  const f=(await list(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,'id')).files[0];
+  S.folder=f?f.id:null;
+  const ix=S.folder?(await list(`'${S.folder}' in parents and name='${INDEX}' and trashed=false`,'id')).files[0]:null;
+  const base=await get('passkey');
+  if(!ix){
+    if(!firstEver)throw new Stop("Je ne retrouve plus la copie sur Google Drive (dossier « "+FOLDER+" »). Regarde dans la corbeille de Drive, et vérifie que c'est le bon compte Google. Je n'ai touché à rien.");
+    if(!S.folder)S.folder=(await api(API+'/files?fields=id',{method:'POST',headers:J,body:JSON.stringify({name:FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id;
+    S.salt=rnd(16);S.iter=ITER;S.key=await derive(base,S.salt,S.iter);
+    S.idx={files:{},archive:[],deleted:{}};
+    const r=await createFile({name:INDEX,parents:[S.folder]},await packIndex());
+    S.ixId=r.id;S.md5=r.md5Checksum;await lock();return;
+  }
+  S.ixId=ix.id;await lock();
+  S.md5=(await api(`${API}/files/${S.ixId}?fields=md5Checksum`)).md5Checksum;
+  const h=JSON.parse(await (await api(`${API}/files/${S.ixId}?alt=media`,{},'blob')).text());
+  S.salt=unb64(h.salt);S.iter=h.iter;S.key=await derive(base,S.salt,S.iter);
+  try{S.idx=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(h.iv),additionalData:enc.encode('index')},S.key,unb64(h.data))))}
+  catch{throw new Stop("La phrase secrète de ce PC n'est pas la même que sur l'autre. Corrige-la dans Réglages. Je n'ai touché à rien.")}
+}
+const meta=b=>api(`${API}/files/${S.ixId}?fields=appProperties`,{method:'PATCH',headers:J,body:JSON.stringify(b)});
+const stamp=()=>meta({appProperties:{lockId:C.devId,lockBy:C.dev,lockAt:String(Date.now())}});
+async function lock(){
+  const p=(await api(`${API}/files/${S.ixId}?fields=appProperties`)).appProperties||{};
+  if(p.lockId&&p.lockId!==C.devId&&Date.now()-+p.lockAt<LOCK_MS)throw new Stop(`Le PC « ${p.lockBy} » est en train de synchroniser. Réessaie quand il a fini (10 minutes maximum s'il a été fermé en route).`);
+  await stamp();await sleep(1200);
+  const q=(await api(`${API}/files/${S.ixId}?fields=appProperties`)).appProperties||{};
+  if(q.lockId!==C.devId)throw new Stop("L'autre PC vient de lancer une synchro. Réessaie dans un instant.");
+  S.locked=true;S.beat=setInterval(()=>stamp().catch(()=>{}),120e3);
+}
+async function unlock(){clearInterval(S.beat);if(S.locked){S.locked=false;await meta({appProperties:{lockId:null,lockBy:null,lockAt:null}}).catch(()=>{})}}
+async function saveIndex(){
+  const now=(await api(`${API}/files/${S.ixId}?fields=md5Checksum`)).md5Checksum;
+  if(now!==S.md5)throw new Stop("L'autre PC a synchronisé en même temps. Relance : rien n'est perdu.");
+  const done=S.pend;S.pend={};
+  try{S.md5=(await api(`${UP}/files/${S.ixId}?uploadType=media&fields=md5Checksum`,{method:'PATCH',headers:{'Content-Type':'application/octet-stream'},body:await packIndex()})).md5Checksum}
+  catch(e){S.pend={...done,...S.pend};throw e}
+  for(const k in done)if(done[k]===null)delete S.base[k];else S.base[k]=done[k];
+  await set('base',S.base);await set('cache',S.cache);
+}
+
+/* ---------- dossier local ---------- */
+async function locate(path,create){const p=path.split('/'),name=p.pop();let d=root;for(const x of p)d=await d.getDirectoryHandle(x,{create});return{d,name}}
+async function scan(){
+  const cache=await get('cache')||{},partial=await get('partial')||{},L={},bad=[],badDirs=[],fresh={};let n=0;
+  const walk=async(dir,pre)=>{
+    const items=[];
+    try{for await(const e of dir.values())items.push(e)}catch{badDirs.push(pre);bad.push({path:pre||'(dossier)',why:'dossier illisible'});return}
+    for(const e of items){
+      const path=pre+e.name;
+      if(e.kind==='directory'){await walk(e,path+'/');continue}
+      if(ignored(e.name))continue;
+      const k=key(path);
+      try{
+        const f=await e.getFile();
+        if(partial[k]&&f.size===0)continue;                  // reste d'une copie interrompue
+        const c=cache[k];
+        const r=c&&c.size===f.size&&c.lm===f.lastModified?c:{size:f.size,lm:f.lastModified,mtime:f.lastModified,hash:await hashFile(f)};
+        fresh[k]=r;L[k]={path,...r};
+      }catch{bad.push({path,why:"illisible (ouvert dans un logiciel ?)"});S.skip.add(k)}
+      if(++n%25===0)status(`Lecture du dossier : ${n} fichiers…`);
+    }
+  };
+  await walk(root,'');
+  S.partial=partial;S.cache=fresh;S.skipDirs=badDirs.map(key);S.bad=bad;return L;
+}
+const skipped=k=>S.skip.has(k)||S.skipDirs.some(d=>k.startsWith(d));
+async function localFile(k){
+  const l=S.L[k];const{d,name}=await locate(l.path);const f=await(await d.getFileHandle(name)).getFile();
+  if(f.size!==l.size||f.lastModified!==l.lm)throw new Skip('modifié pendant la synchro, relance');
+  return f;
+}
+async function retry(fn){for(let n=0;;n++)try{return await fn()}catch(e){if(e instanceof Stop||e instanceof Skip||e.name==='TypeError'||n>=5)throw e;await sleep(400*2**n)}}
+const why=e=>e instanceof Skip?e.message:e.name==='TypeError'?'nom ou type de fichier refusé par le navigateur':e.name==='AbortError'?'bloqué par la protection du navigateur':e.name==='NoModificationAllowedError'||e.name==='InvalidStateError'?"verrouillé (ouvert dans un logiciel, ou antivirus)":e.name==='NotFoundError'?'fichier disparu pendant la synchro':(e.message||e.name);
+async function writeLocal(k,path,ent){
+  const blob=await api(`${API}/files/${ent.id}?alt=media`,{},'blob');
+  if(!S.L[k]){S.partial[k]=1;await set('partial',S.partial)}
+  await retry(async()=>{
+    if(S.L[k])await localFile(k);
+    const{d,name}=await locate(path,true);
+    if(!S.L[k]){let f=null;try{f=await(await d.getFileHandle(name)).getFile()}catch{}if(f&&f.size)throw new Skip('créé pendant la synchro, relance')}
+    let w=null;
+    try{
+      const h=await d.getFileHandle(name,{create:true});w=await h.createWritable();
+      await decryptBlob(blob,p=>w.write(p));await w.close();w=null;
+      const f=await h.getFile();
+      if(await hashFile(f)!==ent.hash)throw new Error('copie incomplète');
+      S.L[k]={path,size:f.size,lm:f.lastModified,mtime:ent.mtime,hash:ent.hash};
+      S.cache[k]={size:f.size,lm:f.lastModified,mtime:ent.mtime,hash:ent.hash};
+    }catch(e){
+      if(w)await w.abort().catch(()=>{});
+      if(!S.L[k])await d.removeEntry(name).catch(()=>{});
+      throw e;
+    }
+  });
+  if(S.partial[k]){delete S.partial[k];await set('partial',S.partial)}
+}
+
+/* ---------- comparaison ---------- */
+function makePlan(first){
+  const L=S.L,R=S.idx.files,B=S.base,ops=[],qs=[],P={up:0,down:0,conf:0,older:0,del:0,move:0,same:0};
+  const newHere={};for(const k in L)if(!B[k]&&L[k].size)newHere[L[k].hash]??=L[k].path;
+  for(const k of new Set([...Object.keys(L),...Object.keys(R),...Object.keys(B)])){
+    if(skipped(k))continue;
+    const l=L[k],r=R[k],b=S.partial[k]&&!l?undefined:B[k];
+    if(l&&r){
+      if(l.hash===r.hash){S.pend[k]=l.hash;P.same++}
+      else if(l.hash===b){ops.push({t:'down',k});P.down++}
+      else if(r.hash===b){ops.push({t:'up',k});P.up++}
+      else if(!b&&first){ops.push({t:l.mtime>=r.mtime?'up':'downArch',k,older:true});P.older++}
+      else{ops.push({t:'conf',k});P.conf++}
+    }else if(l){
+      if(!b){ops.push({t:'up',k});P.up++}
+      else if(l.hash!==b){ops.push({t:'up',k,note:"supprimé sur l'autre PC mais modifié ici : gardé"});P.up++}
+      else if(S.idx.deleted[k]){ops.push({t:'delHere',k});P.del++}
+      else qs.push({k,side:'there',path:l.path});
+    }else if(r){
+      if(!b){ops.push({t:'down',k});P.down++}
+      else if(r.hash!==b){ops.push({t:'down',k,note:"supprimé ici mais modifié sur l'autre PC : récupéré"});P.down++}
+      else if(r.size&&newHere[r.hash]){ops.push({t:'delThere',k,moved:newHere[r.hash]});P.move++}
+      else qs.push({k,side:'here',path:r.path});
+    }else S.pend[k]=null;
+  }
+  return{ops,qs,P};
+}
+
+/* ---------- exécution ---------- */
+function archive(k){const o=S.idx.files[k];if(o)S.idx.archive.push({...o,at:Date.now(),from:C.dev})}
+function addArchive(ent){S.idx.archive.push({...ent,at:Date.now(),from:C.dev})}
+async function ensureBlob(k){
+  const l=S.L[k],h=l.hash;
+  S.blobs[h]??=(async()=>{const f=await retry(()=>localFile(k));const b=await retry(()=>encryptFile(f,h));return(await createFile({name:hex(rnd(12))+'.bin',parents:[S.folder]},b)).id})();
+  try{return{path:l.path,hash:h,size:l.size,mtime:l.mtime,id:await S.blobs[h],by:C.dev}}catch(e){delete S.blobs[h];throw e}
+}
+function conflictName(path,dev){
+  const i=path.lastIndexOf('/')+1,n=path.slice(i),j=n.lastIndexOf('.'),d=new Date(),z=x=>String(x).padStart(2,'0');
+  const s=` (conflit ${dev.replace(/[\\/:*?"<>|]/g,'_')} ${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}h${z(d.getMinutes())})`;
+  const [a,x]=j>0?[n.slice(0,j),n.slice(j)]:[n,''];
+  let c=path.slice(0,i)+a+s+x;for(let q=2;S.L[key(c)]||S.idx.files[key(c)];q++)c=path.slice(0,i)+a+s+' '+q+x;return c;
+}
+async function run(o,rep){
+  const{k}=o,I=S.idx.files,l=S.L[k],r=I[k];
+  if(o.t==='up'){
+    const e=await ensureBlob(k);archive(k);I[k]=e;delete S.idx.deleted[k];S.pend[k]=e.hash;
+    (o.older?rep.older:rep.up).push(e.path+(o.note?' — '+o.note:o.older?' — version de ce PC gardée, l\'autre archivée':''));
+  }else if(o.t==='down'||o.t==='downArch'){
+    if(o.t==='downArch')addArchive(await ensureBlob(k));
+    await writeLocal(k,l?l.path:r.path,r);S.pend[k]=r.hash;
+    (o.older?rep.older:rep.down).push(r.path+(o.note?' — '+o.note:o.older?` — version de « ${r.by} » gardée, celle de ce PC archivée`:''));
+  }else if(o.t==='conf'){
+    const mine=await ensureBlob(k),win=l.mtime>=r.mtime,lose=win?r:mine;
+    const cp=conflictName(l.path,lose.by),ck=key(cp),ce={...lose,path:cp};
+    await writeLocal(ck,cp,ce);                                // la 2e version est à l'abri d'abord
+    I[ck]=ce;S.pend[ck]=ce.hash;
+    if(win)I[k]=mine;else await writeLocal(k,l.path,r);
+    S.pend[k]=I[k].hash;rep.conf.push(`${l.path} — autre version : ${cp.split('/').pop()}`);
+  }else if(o.t==='delHere'){
+    if(!S.blobs[l.hash])addArchive(await ensureBlob(k));
+    if(!S.idx.archive.some(a=>a.hash===l.hash)&&!Object.values(I).some(a=>a.hash===l.hash))addArchive(await ensureBlob(k));
+    await retry(async()=>{await localFile(k);const{d,name}=await locate(l.path);await d.removeEntry(name)});
+    S.idx.deleted[k]??={hash:l.hash,at:Date.now()};S.pend[k]=null;rep.del.push(l.path+' — supprimé ici');
+  }else if(o.t==='delThere'){
+    archive(k);delete I[k];S.idx.deleted[k]={hash:r.hash,at:Date.now()};S.pend[k]=null;
+    (o.moved?rep.move:rep.del).push(o.moved?`${r.path} → ${o.moved}`:r.path+" — sera supprimé sur l'autre PC à sa prochaine synchro");
+  }
+}
+async function execute(ops){
+  const rep={up:[],down:[],conf:[],older:[],del:[],move:[],err:S.bad.map(b=>b.path+' — '+b.why)};
+  S.blobs={};for(const e of[...S.idx.archive,...Object.values(S.idx.files)])S.blobs[e.hash]=Promise.resolve(e.id);
+  // les suppressions passent en dernier, quand tout le reste est à l'abri
+  const late=ops.filter(o=>o.t.startsWith('del')),early=ops.filter(o=>!o.t.startsWith('del'));
+  let done=0,last=Date.now(),fatal=null,gate=Promise.resolve();$('bar').max=ops.length||1;
+  const save=()=>gate=gate.then(()=>fatal?null:saveIndex()).catch(e=>{fatal=e});
+  for(const q of[early,late]){
+    let i=0;
+    const worker=async()=>{while(i<q.length&&!fatal){
+      const o=q[i++];
+      try{await run(o,rep)}catch(e){if(e instanceof Stop)fatal??=e;else{const p=(S.L[o.k]||S.idx.files[o.k]||{}).path;rep.err.push(p+' — '+why(e));if(e.name==='NotAllowedError')fatal??=new Stop("Le navigateur n'a plus accès au dossier. Relance.")}}
+      $('bar').value=++done;status(`${done} / ${ops.length} fichiers`);
+      if(!fatal&&Date.now()-last>30e3){last=Date.now();await save()}
+    }};
+    await Promise.all([1,2,3,4].map(worker));
+    if(!fatal)await save();
+  }
+  if(fatal){try{await gate}catch{}throw Object.assign(fatal,{rep})}
+  return rep;
+}
+
+/* ---------- interface ---------- */
+const status=t=>{$('status').textContent=t};
+function showError(e){console.error(e);$('error').hidden=false;$('error').textContent=e instanceof Stop?e.message:'Problème inattendu : '+(e.message||e)+'. Tu peux relancer sans risque.'}
+function el(tag,txt,parent){const x=document.createElement(tag);if(txt!=null)x.textContent=txt;parent?.append(x);return x}
+function showReport(rep){
+  const B=$('repBody');B.replaceChildren();$('report').hidden=false;let any=false;
+  for(const[k,t,open]of[['err','Pas synchronisés, à relancer',1],['conf','Modifiés sur les deux PC : les deux versions sont gardées',1],['older','Versions différentes : la plus récente gardée',0],['up',"Envoyés",0],['down','Récupérés',0],['move','Déplacés ou renommés',0],['del','Supprimés (copie dans Anciennes versions)',0]]){
+    if(!rep[k].length)continue;any=true;
+    const d=el('details',null,B);d.open=!!open;el('summary',`${t} : ${rep[k].length}`,d);const u=el('ul',null,d);u.className='files';
+    rep[k].slice(0,500).forEach(p=>el('li',p,u));if(rep[k].length>500)el('li',`… et ${rep[k].length-500} autres`,u);
+  }
+  if(!any)el('p','Rien à faire, les deux côtés sont identiques.',B);
+}
+function review(plan,first){return new Promise(ok=>{
+  const{P,qs}=plan,s=$('planSum');s.replaceChildren();$('plan').hidden=false;
+  if(first)el('p',"Première synchro de ce PC : rien ne sera supprimé, je fusionne les deux dossiers.",s);
+  const u=el('ul',null,s);
+  for(const t of[P.up&&pl(P.up,'fichier')+' à envoyer',P.down&&pl(P.down,'fichier')+' à récupérer',P.older&&pl(P.older,'fichier')+' en deux versions : je garde la plus récente et j\'archive l\'autre',P.conf&&pl(P.conf,'fichier modifié','fichiers modifiés')+' des deux côtés : je garde les deux',P.del&&pl(P.del,'fichier supprimé','fichiers supprimés')+" sur l'autre PC, à supprimer ici",P.move&&pl(P.move,'fichier déplacé','fichiers déplacés'),P.same&&pl(P.same,'fichier déjà identique','fichiers déjà identiques')])if(t)el('li',t,u);
+  $('qs').hidden=!qs.length;$('qTitle').textContent=pl(qs.length,'fichier a disparu','fichiers ont disparu')+" d'un côté. Que faire ? (une copie est archivée dans tous les cas)";
+  const L=$('qList');L.replaceChildren();
+  const sel=qs.map(q=>{const li=el('li',q.path+(q.side==='here'?' (absent de ce PC) ':" (absent de l'autre PC) "),L),x=el('select',null,li);x.setAttribute('aria-label',q.path);
+    for(const[v,t]of[['keep','Garder sur les deux PC'],['del','Supprimer des deux PC']])el('option',t,x).value=v;return x});
+  $('allKeep').onclick=()=>sel.forEach(x=>x.value='keep');$('allDel').onclick=()=>sel.forEach(x=>x.value='del');
+  const end=v=>{$('plan').hidden=true;ok(v)};
+  $('cancel').onclick=()=>end(false);
+  $('apply').onclick=()=>{qs.forEach((q,i)=>{const del=sel[i].value==='del';plan.ops.push({k:q.k,t:q.side==='here'?(del?'delThere':'down'):(del?'delHere':'up')})});end(true)};
+  status('');$('plan').scrollIntoView({block:'nearest'});
+})}
+async function sync(){
+  if(running)return;running=true;$('go').disabled=true;$('error').hidden=true;$('report').hidden=true;$('tools').hidden=true;
+  const wasIdx=S.idx;S={skip:new Set(),skipDirs:[],bad:[],pend:{},partial:{}};let note='';
+  try{
+    if(await root.queryPermission({mode:'readwrite'})!=='granted'&&await root.requestPermission({mode:'readwrite'})!=='granted')throw new Stop("Il faut autoriser l'accès au dossier CDD pour synchroniser.");
+    status('Connexion à Google…');await loadGis();if(!token)await askToken();
+    if(!C.email){C.email=(await api(API+'/about?fields=user(emailAddress)')).user.emailAddress;await set('conf',C);who()}
+    S.base=await get('base')||{};const first=!await get('synced');
+    status('Ouverture de la copie en ligne…');$('bar').hidden=false;$('bar').removeAttribute('value');
+    await openRemote(first);
+    status('Lecture du dossier…');S.L=await scan();
+    const plan=makePlan(first);
+    if((first&&plan.ops.length)||plan.qs.length||plan.P.del>10){if(!await review(plan,first)){status('Annulé, rien n\'a été modifié.');return}}
+    const rep=await execute(plan.ops);await set('synced',true);await set('last',Date.now());
+    showReport(rep);note=rep.err.length?`Terminé, mais ${pl(rep.err.length,'fichier')} à revoir.`:'Terminé, tout est à jour.';status(note);who();
+  }catch(e){status('');showError(e);if(e.rep)showReport(e.rep)}
+  finally{await unlock();$('bar').hidden=true;$('go').disabled=false;$('tools').hidden=false;S.idx??=wasIdx;running=false;drawArchive()}
+}
+function drawArchive(){
+  const L=$('archList');L.replaceChildren();if(!S.idx)return;
+  const q=key($('archQ').value),a=S.idx.archive.filter(x=>key(x.path).includes(q)).sort((x,y)=>y.at-x.at);
+  if(!a.length)el('li','Aucune ancienne version.',L);
+  a.slice(0,200).forEach(x=>{const li=el('li',`${x.path} — version du ${new Date(x.mtime).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})} (${x.by}, ${fmt(x.size)}) `,L);
+    el('button','Télécharger',li).onclick=async ev=>{const b=ev.target;b.disabled=true;try{const parts=[];await decryptBlob(await api(`${API}/files/${x.id}?alt=media`,{},'blob'),p=>{parts.push(p)});const u=URL.createObjectURL(new Blob(parts)),l=document.createElement('a');l.href=u;l.download=x.path.split('/').pop();l.click();setTimeout(()=>URL.revokeObjectURL(u),60e3)}catch(e){showError(e)}b.disabled=false}});
+  if(a.length>200)el('li',`… ${a.length-200} autres, précise la recherche.`,L);
+}
+async function purge(){
+  if(running)return;if(!S.idx||!token)return showError(new Stop('Lance une synchro d\'abord.'));
+  const lim=Date.now()-183*864e5,n=S.idx.archive.filter(a=>a.at<lim).length;
+  if(!n)return status('Aucune version de plus de 6 mois.');
+  if(!confirm(`Effacer ${pl(n,'ancienne version','anciennes versions')} de plus de 6 mois ? Elles iront dans la corbeille de Google Drive pendant 30 jours.`))return;
+  running=true;$('go').disabled=true;$('error').hidden=true;
+  try{
+    await lock();S.pend={};S.idx.archive=S.idx.archive.filter(a=>a.at>=lim);await saveIndex();
+    const used=new Set([...S.idx.archive,...Object.values(S.idx.files)].map(e=>e.id));let pt,all=[];
+    do{const r=await list(`'${S.folder}' in parents and trashed=false`,'id,name,createdTime',pt);all.push(...r.files);pt=r.nextPageToken}while(pt);
+    for(const f of all)if(f.name.endsWith('.bin')&&!used.has(f.id)&&Date.now()-Date.parse(f.createdTime)>864e5)await api(`${API}/files/${f.id}?fields=id`,{method:'PATCH',headers:J,body:'{"trashed":true}'});
+    status('Ménage terminé.');
+  }catch(e){showError(e)}finally{await unlock();running=false;$('go').disabled=false;drawArchive()}
+}
+async function who(){
+  const l=await get('last');
+  $('who').textContent=C?`Ce PC : ${C.dev} · dossier « ${root.name} » · `+(l?'dernière synchro le '+new Date(l).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'jamais synchronisé'):'';
+  $('info').textContent=C?.email?'Compte Google : '+C.email:'';
+}
+async function openSetup(){
+  draft={handle:root};$('setup').hidden=false;$('home').hidden=$('tools').hidden=$('report').hidden=true;$('cancelSetup').hidden=!C;$('setupErr').hidden=true;
+  $('fClient').value=C?.client||new URLSearchParams(location.hash.slice(1)).get('client')||'';$('fDev').value=C?.dev||'';$('fPass').value=$('fPass2').value='';
+  $('fPass').placeholder=C?'Laisser vide pour ne pas changer':'';$('folder').textContent=root?root.name:'';
+}
+function openHome(){$('setup').hidden=true;$('home').hidden=$('tools').hidden=false;who();loadGis().catch(()=>{})}
+$('pick').onclick=async()=>{try{draft.handle=await showDirectoryPicker({id:'cdd',mode:'readwrite'});$('folder').textContent=draft.handle.name}catch(e){if(e.name!=='AbortError')showSetupErr('Dossier refusé : '+e.message)}};
+const showSetupErr=t=>{$('setupErr').hidden=false;$('setupErr').textContent=t};
+$('save').onclick=async()=>{
+  const client=$('fClient').value.trim(),dev=$('fDev').value.trim(),p=$('fPass').value;
+  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(client))return showSetupErr("L'ID client doit finir par .apps.googleusercontent.com");
+  if(!dev)return showSetupErr('Donne un nom à ce PC.');
+  if((p||!C)&&p.length<12)return showSetupErr('La phrase secrète doit faire au moins 12 caractères.');
+  if(p!==$('fPass2').value)return showSetupErr('Les deux phrases ne sont pas identiques.');
+  if(!draft.handle)return showSetupErr('Choisis le dossier CDD.');
+  // autre dossier ou autre projet Google = on repart en mode fusion, donc sans aucune suppression
+  if(!root||!await root.isSameEntry(draft.handle)||C?.client!==client){await set('base',{});await set('cache',{});await set('partial',{});await set('synced',false);await set('last',null)}
+  if(p)await set('passkey',await deriveBase(p));
+  if(C&&C.client!==client)token=null;
+  root=draft.handle;await set('root',root);
+  C={client,dev,devId:C?.devId||hex(rnd(8)),email:C?.client===client?C.email:null};await set('conf',C);
+  $('fPass').value=$('fPass2').value='';navigator.storage?.persist?.();openHome();
+};
+$('cancelSetup').onclick=openHome;$('edit').onclick=openSetup;$('go').onclick=sync;$('purge').onclick=purge;$('archQ').oninput=drawArchive;
+$('link').onclick=async e=>{await navigator.clipboard.writeText(location.origin+location.pathname+'#client='+encodeURIComponent(C.client));e.target.textContent='Lien copié'};
+addEventListener('beforeunload',e=>{if(running)e.preventDefault()});
+(async()=>{
+  if(!window.showDirectoryPicker){$('setup').hidden=false;$('setup').textContent='Ouvre cette page dans Edge ou Chrome, sur ordinateur : les autres navigateurs ne savent pas écrire dans un dossier.';return}
+  C=await get('conf')||null;root=await get('root')||null;
+  C&&root?openHome():openSetup();
+})();
+</script>
+</body>
+</html>
